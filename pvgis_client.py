@@ -85,6 +85,14 @@ def _cache_file_for(key: str) -> Path:
     base.mkdir(parents=True, exist_ok=True)
     return base / f"{h}.json"
 
+# A year, not a month. PVGIS answers are multi-year climatology: the figure
+# for one location and configuration changes only when JRC publishes a new
+# dataset, which happens about once a year. A 30-day life meant that a
+# fortnight of JRC downtime - 22-24 October, and again 23 December to
+# 3 January - aged out the very answers the cache existed to protect.
+PVGIS_CACHE_TTL_HOURS = 8760
+
+
 def _db_cache_available() -> bool:
     """Checked per call rather than remembered: a database that is briefly
     unreachable must not switch the durable cache off for the life of the
@@ -116,7 +124,7 @@ def _db_cache_put(key: str, payload: dict):
         pass
 
 
-def _cached_get_json(url: str, params: dict, ttl_hours: int = 720):
+def _cached_get_json(url: str, params: dict, ttl_hours: int = PVGIS_CACHE_TTL_HOURS):
     key = url + "?" + "&".join(f"{k}={v}" for k, v in sorted(params.items()))
     cp = _cache_file_for(key)
 
@@ -237,7 +245,7 @@ def pvcalc_monthly_wh_per_day(lat, lon, pv_wp, tilt_deg, aspect_deg):
     last_err = None
     for raddb in order:
         try:
-            data = _cached_get_json(base_url, {**common, "raddatabase": raddb}, ttl_hours=720)
+            data = _cached_get_json(base_url, {**common, "raddatabase": raddb}, ttl_hours=PVGIS_CACHE_TTL_HOURS)
             return _parse_monthly_wh_per_day_from_pvgis(data)
         except Exception as e:
             last_err = e
@@ -327,7 +335,7 @@ def shs_monthly(lat, lon, pv_wp, batt_wh, cons_wh_day, tilt_deg, aspect_deg, cut
     last_err = None
     for raddb in order:
         try:
-            data = _cached_get_json(base_url, {**common, "raddatabase": raddb}, ttl_hours=720)
+            data = _cached_get_json(base_url, {**common, "raddatabase": raddb}, ttl_hours=PVGIS_CACHE_TTL_HOURS)
             return _parse_shs_monthly(data)
         except Exception as e:
             last_err = e
@@ -383,7 +391,7 @@ def monthly_avg_temperature_c(lat, lon) -> list:
         horirrad=1, avtemp=1,
         outputformat="json",
     )
-    data = _cached_get_json(base_url, params, ttl_hours=720)
+    data = _cached_get_json(base_url, params, ttl_hours=PVGIS_CACHE_TTL_HOURS)
     return _parse_monthly_avg_temp_from_mrcalc(data)
 
 

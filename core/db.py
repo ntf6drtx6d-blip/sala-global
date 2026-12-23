@@ -790,18 +790,25 @@ def init_db():
         cur.execute("CREATE INDEX IF NOT EXISTS idx_access_requests_status ON access_requests(status)")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_device_catalog_entity_type ON device_catalog(entity_type)")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_device_catalog_manufacturer ON device_catalog(manufacturer)")
-        # Answers past their 30-day life are never served anyway (the
-        # request path re-fetches them), so they are only taking up
-        # database storage. Cleared once per start rather than on every
-        # write.
+        # Answers past their life are never served anyway (the request path
+        # re-fetches them), so they only take up storage. Cleared once per
+        # start rather than on every write - and the window has to match
+        # the one the request path uses, or a restart during a JRC outage
+        # deletes answers that are still being served.
         cur.execute(
-            "DELETE FROM pvgis_cache WHERE updated_at < NOW() - make_interval(hours => 720)"
+            "DELETE FROM pvgis_cache WHERE updated_at < NOW() - make_interval(hours => %s)",
+            (PVGIS_CACHE_TTL_HOURS,),
         )
         _sync_default_device_catalog(cur)
         _run_data_migrations(cur)
 
 
-def pvgis_cache_get(key, ttl_hours=720):
+# Kept in step with PVGIS_CACHE_TTL_HOURS in pvgis_client.py, which cannot be
+# imported here: pvgis_client imports this module.
+PVGIS_CACHE_TTL_HOURS = 8760
+
+
+def pvgis_cache_get(key, ttl_hours=PVGIS_CACHE_TTL_HOURS):
     """A PVGIS answer kept in the database, or None.
 
     PVGIS answers were cached only on the container filesystem, which Render
